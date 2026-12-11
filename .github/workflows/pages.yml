@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # deploy-pages procura o artefato pela API de artefatos
   pages: write
   id-token: write
 
@@ -15,11 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # Build e deploy em jobs separados: dá tempo do artefato aparecer na listagem (bug intermitente do
+  # deploy-pages, "No artifacts named github-pages") e permite refazer só o deploy sem reenviar o artefato
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +33,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
