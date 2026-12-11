@@ -3,6 +3,7 @@ import { cardWidth, cardHeight, createCardFace, createDeckSprite, createCardSpri
 import { tween, wait, summonEffect, landEffect, easeInOutCubic, easeOutCubic, lerp } from './effects';
 import { openCardDrawer } from './drawer';
 import { beginReading, endReading, recordCard } from './history';
+import { trackReading, trackCard } from './telemetry';
 import './catalog';
 import cardsJson from './cards.json';
 
@@ -337,6 +338,7 @@ async function revealCard (tableCard: TableCard) {
   tableCard.moving = false;
   card.cursor = 'grab';
   recordCard(data.id, tableCard.position, tableCard.label);
+  trackCard(data.id);
 
   summonEffect(app.ticker, effectsBelow, effectsAbove, card.x, card.y);
 
@@ -354,6 +356,7 @@ async function drawFromDeck () {
   // Carta avulsa com a mesa vazia abre uma tiragem livre; com uma tiragem na mesa, entra nela
   if (readingSize === null) {
     beginReading('free');
+    trackReading('free');
     readingSize = 0;
   }
   await dealCard(data, pickLandingSpot(), readingSize++);
@@ -514,6 +517,7 @@ async function runSpread (name: string) {
 
   const slots = spreads[name]();
   beginReading(name);
+  trackReading(name);
   readingSize = slots.length;
   await Promise.all(slots.map(async (slot, i) => {
     const data = takeFromDeck(slot.filter);
