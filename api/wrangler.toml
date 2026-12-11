@@ -1,0 +1,13 @@
+name = "cardplay-telemetria"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://salomaomatheus.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cardplay-telemetria"
+database_id = "65a398e7-ebda-4b65-9963-2623f4f2cf3a"
+migrations_dir = "migrations"
