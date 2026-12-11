@@ -1,5 +1,5 @@
 import { Application, BlurFilter, Container, FederatedPointerEvent, Graphics, Text } from 'pixi.js';
-import { cardWidth, cardHeight, createCardFace, createDeckSprite, createCardSprite, createCardShadow, createSigil, drawTable, createNameText, createDeckCountText, createSlotLabel } from './pixiObjs';
+import { cardWidth, cardHeight, createCardFace, createDeckSprite, createCardSprite, createCardShadow, createSigil, drawTable, createNameText, createDeckCountText, createSlotLabel, createQuestionText, createPositionBadge } from './pixiObjs';
 import { tween, wait, summonEffect, landEffect, easeInOutCubic, easeOutCubic, lerp } from './effects';
 import { openCardDrawer } from './drawer';
 import { beginReading, endReading, recordCard } from './history';
@@ -154,6 +154,12 @@ interface TableCard {
   moving: boolean;
   position: number; // ordem na leitura, para o histórico
   label?: string;
+  badge?: PositionBadge; // mostrado sobre a carta no hover
+}
+
+interface PositionBadge {
+  number: number;
+  name: string;
 }
 
 let tableCards: TableCard[] = [];
@@ -295,11 +301,23 @@ async function flyCard (tableCard: TableCard, to: { x: number, y: number }, dura
 }
 
 // Tira a carta do deck, voa virada para baixo até `to` e fica esperando o clique para revelar
-async function dealCard (data: Card, to: { x: number, y: number }, position: number, label?: string) {
+async function dealCard (data: Card, to: { x: number, y: number }, position: number, label?: string, badge?: PositionBadge) {
   const { card, flipper, front, back } = createCardSprite(data.path, backTexture);
   card.position.set(deckPosition.x, deckPosition.y);
-  const tableCard: TableCard = { data, card, flipper, front, back, name: null, revealed: false, moving: false, position, label };
+  const tableCard: TableCard = { data, card, flipper, front, back, name: null, revealed: false, moving: false, position, label, badge };
   card.on('pointerdown', (e: FederatedPointerEvent) => onDragStart(e, tableCard));
+  if (badge) {
+    let shown: Container | null = null;
+    card.on('pointerover', () => {
+      if (shown || tableCard.moving) return;
+      shown = createPositionBadge(badge.number, badge.name);
+      card.addChild(shown);
+    });
+    card.on('pointerout', () => {
+      shown?.destroy({ children: true });
+      shown = null;
+    });
+  }
   tableCards.push(tableCard);
   refreshControls();
 
@@ -450,7 +468,25 @@ interface Slot {
   label?: string;
   labelSide?: 'top' | 'left';
   filter?: (card: Card) => boolean;
+  question?: boolean; // o rótulo é uma pergunta: texto corrido acima da carta
+  badge?: PositionBadge;
 }
+
+const QUESTION_HEIGHT = 58; // espaço reservado para a pergunta acima da carta
+
+// As Sete Leis Herméticas (método de R. A. Grola): 10 posições em 7 colunas, em zigue-zague
+const HERMETIC_POSITIONS: { column: number, row: 'top' | 'middle' | 'bottom', law: string, question: string }[] = [
+  { column: 0, row: 'middle', law: 'Lei do Mentalismo', question: 'Qual o estado atual da sua mente?' },
+  { column: 1, row: 'top', law: 'Lei da Correspondência', question: 'O que está em cima (desconhecido)?' },
+  { column: 1, row: 'bottom', law: 'Lei da Correspondência', question: 'O que se manifesta embaixo (conhecido)?' },
+  { column: 2, row: 'middle', law: 'Lei da Vibração', question: 'Em que direção você está vibrando?' },
+  { column: 3, row: 'top', law: 'Lei da Polaridade', question: 'Quais são os opostos que devem ser equilibrados em sua jornada?' },
+  { column: 3, row: 'bottom', law: 'Lei da Polaridade', question: 'Quais são os opostos que devem ser equilibrados em sua jornada?' },
+  { column: 4, row: 'middle', law: 'Lei do Ritmo', question: 'Como está o ritmo de sua caminhada?' },
+  { column: 5, row: 'top', law: 'Lei do Gênero', question: 'Para onde caminha seu Yang (M)?' },
+  { column: 5, row: 'bottom', law: 'Lei do Gênero', question: 'E seu Yin (F)?' },
+  { column: 6, row: 'middle', law: 'Lei de Causa e Efeito', question: 'Qual o efeito desses princípios em sua vida?' },
+];
 
 // Três cartas lado a lado no centro da mesa, com rótulos opcionais acima
 function threeInARow (labels?: string[]): Slot[] {
@@ -489,6 +525,27 @@ const spreads: Record<string, () => Slot[]> = {
       { x, y: y + cardHeight + gap, label: 'Arcano Menor', labelSide: 'left' as const, filter: (card: Card) => card.type === 'minor' },
     ];
   },
+  // Sete colunas à direita do deck; a linha de baixo fica abaixo do nome da carta de cima e da pergunta
+  hermeticLaws: () => {
+    const left = deckPosition.x + cardWidth + 24;
+    const width = tableWidth - TABLE_PADDING - left;
+    const gap = Math.min(28, (width - cardWidth * 7) / 6);
+    const startX = left + (width - (cardWidth * 7 + gap * 6)) / 2;
+    const minHeight = QUESTION_HEIGHT * 2 + (cardHeight + NAME_HEIGHT) * 2;
+    // Se a mesa for alta, afasta um pouco as linhas para nomes de duas linhas respirarem
+    const extra = Math.min(Math.max(tableHeight - TABLE_PADDING * 2 - minHeight, 0), 24);
+    const rowStep = cardHeight + NAME_HEIGHT + QUESTION_HEIGHT + extra;
+    const totalHeight = minHeight + extra;
+    const top = Math.max((tableHeight - totalHeight) / 2, TABLE_PADDING) + QUESTION_HEIGHT;
+    const rowY = { top, middle: top + rowStep / 2, bottom: top + rowStep };
+    return HERMETIC_POSITIONS.map((position, i) => ({
+      x: startX + position.column * (cardWidth + gap),
+      y: rowY[position.row],
+      label: position.question,
+      question: true,
+      badge: { number: i + 1, name: position.law },
+    }));
+  },
 };
 
 function clearSlotLabels () {
@@ -497,8 +554,11 @@ function clearSlotLabels () {
 
 function showSlotLabel (slot: Slot) {
   if (!slot.label) return;
-  const label = createSlotLabel(slot.label);
-  if (slot.labelSide === 'top') {
+  const label = slot.question ? createQuestionText(slot.label, cardWidth + 16) : createSlotLabel(slot.label);
+  if (slot.question) {
+    label.anchor.set(0.5, 1);
+    label.position.set(slot.x + cardWidth / 2, slot.y - 6);
+  } else if (slot.labelSide === 'top') {
     label.anchor.set(0.5, 1);
     label.position.set(slot.x + cardWidth / 2, slot.y - 14);
   } else {
@@ -524,7 +584,7 @@ async function runSpread (name: string) {
     if (!data) return;
     await wait(app.ticker, i * DEAL_STAGGER);
     showSlotLabel(slot);
-    await dealCard(data, slot, i, slot.label);
+    await dealCard(data, slot, i, slot.label, slot.badge);
   }));
 }
 

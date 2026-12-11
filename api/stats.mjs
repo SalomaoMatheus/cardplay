@@ -20,6 +20,7 @@ const SPREAD_NAMES = {
   threeRandom: '3 Cartas Aleatórias',
   threeCards: 'Passado · Presente · Futuro',
   majorMinor: 'Arcano Maior e Menor',
+  hermeticLaws: '7 Leis Herméticas',
 };
 const REAL = "session NOT LIKE 'teste-e2e-%'"; // ignora os lotes dos testes
 const DAY = "date(at, 'unixepoch', '-3 hours')"; // dia no horário de Brasília

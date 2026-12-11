@@ -266,6 +266,66 @@ function createDeckSprite (deckTexture: string) {
     return labelText;
   }
 
+  // Pergunta de uma posição, em texto corrido acima da carta
+  function createQuestionText (question: string, wrapWidth: number) {
+    const textStyle = new TextStyle({
+      fontFamily,
+      fontSize: 11,
+      fontWeight: '600',
+      fill: '#cdb6ee',
+      align: 'center',
+      lineHeight: 12.5,
+      wordWrap: true,
+      wordWrapWidth: wrapWidth,
+    });
+    const questionText = new Text(question, textStyle);
+    questionText.resolution = textResolution;
+    return questionText;
+  }
+
+  // Véu sobre a carta com o número grande da posição e, embaixo, o nome da lei
+  function createPositionBadge (number: number, name: string) {
+    const badge = new Container();
+
+    const veil = new Graphics();
+    veil.beginFill(tableFillColor, 0.72);
+    veil.drawRoundedRect(0, 0, cardWidth, cardHeight, cornerRadius);
+    veil.endFill();
+    badge.addChild(veil);
+
+    const numberText = new Text(String(number), new TextStyle({
+      fontFamily,
+      fontSize: 64,
+      fontWeight: '700',
+      fill: '#f3eaff',
+      dropShadow: true,
+      dropShadowColor: '#9b5de5',
+      dropShadowBlur: 12,
+      dropShadowDistance: 0,
+    }));
+    numberText.resolution = textResolution;
+    numberText.anchor.set(0.5, 1);
+    numberText.position.set(cardWidth / 2, cardHeight / 2 + 14);
+
+    const nameText = new Text(name.toUpperCase(), new TextStyle({
+      fontFamily,
+      fontSize: 11,
+      fontWeight: '700',
+      fill: '#b98cff',
+      letterSpacing: 1.5,
+      align: 'center',
+      lineHeight: 15,
+      wordWrap: true,
+      wordWrapWidth: cardWidth - 12,
+    }));
+    nameText.resolution = textResolution;
+    nameText.anchor.set(0.5, 0);
+    nameText.position.set(cardWidth / 2, cardHeight / 2 + 22);
+
+    badge.addChild(numberText, nameText);
+    return badge;
+  }
+
 export {
     cardWidth,
     cardHeight,
@@ -279,4 +339,6 @@ export {
     createNameText,
     createDeckCountText,
     createSlotLabel,
+    createQuestionText,
+    createPositionBadge,
 };

@@ -28,6 +28,7 @@ const SPREAD_NAMES: Record<string, string> = {
   threeRandom: '3 Cartas Aleatórias',
   threeCards: 'Passado · Presente · Futuro',
   majorMinor: 'Arcano Maior e Menor',
+  hermeticLaws: '7 Leis Herméticas',
 };
 
 const cards = new Map(cardsJson.map((card) => [card.id, card]));
@@ -136,7 +137,8 @@ function renderCard (entry: HistoryCard) {
 
   if (entry.label) {
     const label = document.createElement('span');
-    label.className = 'history-card-label';
+    // Perguntas (7 Leis Herméticas) são longas: vão em texto corrido, sem caixa alta
+    label.className = entry.label.endsWith('?') ? 'history-card-label history-card-question' : 'history-card-label';
     label.textContent = entry.label;
     button.appendChild(label);
   }
