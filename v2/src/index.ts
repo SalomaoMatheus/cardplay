@@ -83,6 +83,7 @@ let tableHeight = 0;
 // e ela passa a ser arrastada na horizontal; panX é esse deslocamento, em px de tela (≤ 0)
 let viewWidth = 0;
 let wideWidth = 0;
+let wideHeight = 0; // altura mínima que a tiragem precisa; abaixo disso a mesa reduz a escala
 let tableScale = 1;
 let tableBaseX = 0;
 let panX = 0;
@@ -104,7 +105,7 @@ function layoutTable() {
 
   // Em telas pequenas a mesa é desenhada no tamanho mínimo e reduzida; as coordenadas
   // da mesa (tableWidth/tableHeight) continuam "virtuais", sem escala
-  const scale = Math.min(1, availableWidth / TABLE_MIN_WIDTH, availableHeight / TABLE_MIN_HEIGHT);
+  const scale = Math.min(1, availableWidth / TABLE_MIN_WIDTH, availableHeight / Math.max(TABLE_MIN_HEIGHT, wideHeight));
   const portrait = availableHeight > availableWidth;
   viewWidth = Math.min(availableWidth / scale, TABLE_MAX_WIDTH);
   tableWidth = Math.max(viewWidth, wideWidth);
@@ -170,8 +171,9 @@ function applyPan () {
   panHintRight.classList.toggle('visible', panX > min + 4);
 }
 
-function setWideWidth (width: number) {
+function setWideTable (width: number, height = 0) {
   wideWidth = width;
+  wideHeight = height;
   layoutTable();
 }
 
@@ -559,7 +561,7 @@ async function returnAllToDeck () {
   endReading();
   readingSize = null;
   if (tableCards.length === 0) {
-    setWideWidth(0);
+    setWideTable(0);
     return;
   }
   // Mesa estendida: volta para o início (onde está o deck) antes de recolher
@@ -583,7 +585,7 @@ async function returnAllToDeck () {
   }));
 
   randomDeckCardsNumbersArray = shuffle(randomDeckCardsNumbersArray);
-  setWideWidth(0);
+  setWideTable(0);
 }
 
 // ---------- Tiragens automáticas ----------
@@ -653,16 +655,19 @@ const spreads: Record<string, () => Slot[]> = {
   },
   // Sete colunas à direita do deck; a linha de baixo fica abaixo do nome da carta de cima e da pergunta
   hermeticLaws: () => {
-    // Em pé o deck fica no topo e as colunas começam na borda; senão, à direita do deck
-    const area = playArea();
-    const left = area.top > 0 ? TABLE_PADDING : deckPosition.x + cardWidth + 24;
-    // Se não couber na tela, a mesa se estende para o lado
+    const minHeight = QUESTION_HEIGHT * 2 + (cardHeight + NAME_HEIGHT) * 2;
+    // Em pé, se couber abaixo do deck, as colunas começam na borda; senão vão à direita do deck,
+    // usando a altura toda da mesa (+8: nome de duas linhas na fileira de baixo)
+    const below = playArea();
+    const belowDeck = below.top > 0 && below.height >= minHeight + TABLE_PADDING + 8;
+    const left = belowDeck ? TABLE_PADDING : deckPosition.x + cardWidth + 24;
+    // Se não couber na tela, a mesa se estende para o lado e, se faltar altura, reduz a escala
     const neededWidth = left + cardWidth * 7 + 24 * 6 + TABLE_PADDING;
-    setWideWidth(neededWidth > viewWidth ? neededWidth : 0);
+    setWideTable(neededWidth > viewWidth ? neededWidth : 0, belowDeck ? 0 : minHeight + TABLE_PADDING * 2 + 8);
+    const area = belowDeck ? playArea() : { top: 0, height: tableHeight };
     const width = tableWidth - TABLE_PADDING - left;
     const gap = Math.min(28, (width - cardWidth * 7) / 6);
     const startX = left + (width - (cardWidth * 7 + gap * 6)) / 2;
-    const minHeight = QUESTION_HEIGHT * 2 + (cardHeight + NAME_HEIGHT) * 2;
     // Se a mesa for alta, afasta um pouco as linhas para nomes de duas linhas respirarem
     const extra = Math.min(Math.max(area.height - TABLE_PADDING * 2 - minHeight, 0), 24);
     const rowStep = cardHeight + NAME_HEIGHT + QUESTION_HEIGHT + extra;
