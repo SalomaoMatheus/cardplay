@@ -27,6 +27,7 @@ const TIRAGENS = {
   oneCard: { rotulo: '1 Carta Aleatória', detalhe: '1 carta' },
   threeRandom: { rotulo: '3 Cartas Aleatórias', detalhe: '3 cartas' },
   majorMinor: { rotulo: 'Arcano Maior e Menor', detalhe: '2 cartas' },
+  hermeticLaws: { rotulo: '7 Leis Herméticas', detalhe: '10 cartas' },
   free: { rotulo: 'Tiragem livre', detalhe: 'quantas quiser' },
 };
 

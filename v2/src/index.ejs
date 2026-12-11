@@ -358,6 +358,45 @@
 			color: #b98cff;
 		}
 
+		/* Mesa estendida: sombra e seta nas bordas indicam que há mais cartas para o lado */
+		.pan-hint {
+			position: fixed;
+			width: 48px;
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity 0.3s;
+		}
+
+		.pan-hint.visible { opacity: 1; }
+		#pan-left { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.9), transparent); }
+		#pan-right { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, 0.9), transparent); }
+
+		.pan-hint::after {
+			content: '';
+			position: absolute;
+			top: 50%;
+			width: 12px;
+			height: 12px;
+			margin-top: -6px;
+			border: solid #d9c2ff;
+			border-width: 0 2.5px 2.5px 0;
+			filter: drop-shadow(0 0 6px #9b5de5);
+			animation: pan-nudge 1.4s ease-in-out infinite;
+		}
+
+		#pan-left::after { left: 14px; transform: rotate(135deg); --nudge: -5px; }
+		#pan-right::after { right: 14px; transform: rotate(-45deg); --nudge: 5px; }
+
+		@keyframes pan-nudge {
+			50% { translate: var(--nudge) 0; }
+		}
+
+		.history-card-question {
+			font: 600 10px/1.25 'Cinzel', Georgia, serif;
+			letter-spacing: 0;
+			text-transform: none;
+		}
+
 		.history-card-name {
 			display: block;
 			margin-top: 4px;
@@ -612,11 +651,14 @@
 <body>
 	<noscript>Please enable JavaScript in your web browser to view this page.</noscript>
 	<div id="pixi-content"><canvas id="pixi-canvas"></canvas></div>
+	<div class="pan-hint" id="pan-left"></div>
+	<div class="pan-hint" id="pan-right"></div>
 	<div id="toolbar">
 		<button class="btn" data-spread="oneCard" disabled>1 Carta<span class="opt"> Aleatória</span></button>
 		<button class="btn" data-spread="threeRandom" disabled>3 Cartas<span class="opt"> Aleatórias</span></button>
 		<button class="btn" data-spread="threeCards" disabled>Passado · Presente · Futuro</button>
 		<button class="btn" data-spread="majorMinor" disabled><span class="opt">Arcano </span>Maior e Menor</button>
+		<button class="btn" data-spread="hermeticLaws" disabled>7 Leis Herméticas</button>
 	</div>
 	<div class="drawer-backdrop" id="history-backdrop"></div>
 	<aside class="drawer" id="history" role="dialog" aria-modal="true" aria-labelledby="history-title" aria-hidden="true">

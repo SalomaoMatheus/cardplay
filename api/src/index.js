@@ -7,7 +7,7 @@ const MAX_BODY = 16 * 1024;
 const MAX_EVENTS = 50;
 const ROWS_PER_INSERT = 10; // D1 aceita até 100 parâmetros por consulta (8 colunas × 10 linhas)
 
-const SPREADS = ['free', 'oneCard', 'threeRandom', 'threeCards', 'majorMinor'];
+const SPREADS = ['free', 'oneCard', 'threeRandom', 'threeCards', 'majorMinor', 'hermeticLaws'];
 const SCREENS = ['xs', 'sm', 'md', 'lg', 'xl'];
 const SESSION = /^[A-Za-z0-9-]{8,36}$/;
 
