@@ -7,3 +7,4 @@ dist
 .env
 api/node_modules
 api/.wrangler
+painel/node_modules
