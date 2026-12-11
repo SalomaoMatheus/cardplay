@@ -7,4 +7,3 @@ CLAUDE.md
 .env
 api/node_modules
 api/.wrangler
-api/stats.html
