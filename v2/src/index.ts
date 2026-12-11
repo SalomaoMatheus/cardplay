@@ -79,11 +79,20 @@ app.stage.addChild(table);
 
 let tableWidth = 0;
 let tableHeight = 0;
+// Largura visível da mesa. Uma tiragem que não cabe estende a mesa para o lado (wideWidth)
+// e ela passa a ser arrastada na horizontal; panX é esse deslocamento, em px de tela (≤ 0)
+let viewWidth = 0;
+let wideWidth = 0;
+let tableScale = 1;
+let tableBaseX = 0;
+let panX = 0;
 
 const toolbar = document.getElementById('toolbar') as HTMLElement;
 const spreadButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-spread]'));
 const resetButton = document.getElementById('reset') as HTMLButtonElement;
 const cornerButtons = document.getElementById('corner') as HTMLElement;
+const panHintLeft = document.getElementById('pan-left') as HTMLElement;
+const panHintRight = document.getElementById('pan-right') as HTMLElement;
 
 function layoutTable() {
   const margin = window.innerWidth < MOBILE_BREAKPOINT ? TABLE_MARGIN_MOBILE : TABLE_MARGIN;
@@ -97,13 +106,21 @@ function layoutTable() {
   // da mesa (tableWidth/tableHeight) continuam "virtuais", sem escala
   const scale = Math.min(1, availableWidth / TABLE_MIN_WIDTH, availableHeight / TABLE_MIN_HEIGHT);
   const portrait = availableHeight > availableWidth;
-  tableWidth = Math.min(availableWidth / scale, TABLE_MAX_WIDTH);
+  viewWidth = Math.min(availableWidth / scale, TABLE_MAX_WIDTH);
+  tableWidth = Math.max(viewWidth, wideWidth);
   // Em pé (celular), a mesa usa toda a altura disponível
   tableHeight = Math.min(availableHeight / scale, portrait ? Infinity : TABLE_MAX_HEIGHT);
 
+  tableScale = scale;
   table.scale.set(scale);
-  table.x = (window.innerWidth - tableWidth * scale) / 2;
+  tableBaseX = (window.innerWidth - viewWidth * scale) / 2;
   table.y = top + (availableHeight - tableHeight * scale) / 2;
+  panX = Math.min(Math.max(panX, minPan()), 0);
+  applyPan();
+  for (const hint of [panHintLeft, panHintRight]) {
+    hint.style.top = `${table.y}px`;
+    hint.style.height = `${tableHeight * scale}px`;
+  }
   drawTable(tableBackground, tableWidth, tableHeight);
 
   // Selo bem apagado no centro da mesa
@@ -129,12 +146,104 @@ function clampToTable(obj: Container) {
   obj.y = Math.min(Math.max(obj.y, minY), maxY);
 }
 
+// ---------- Mesa estendida: arrastar para os lados ----------
+
+const PAN_RUBBER = 0.35; // resistência ao puxar além da borda
+const PAN_FRICTION = 0.94; // quanto da velocidade sobra a cada 16 ms depois de soltar
+
+let panning = false;
+let panStartX = 0;
+let panStartPan = 0;
+let panLastX = 0;
+let panLastTime = 0;
+let panVelocity = 0; // px/ms
+let panTarget: number | null = null; // pan automático (acompanhar a carta, voltar ao início)
+
+function minPan () {
+  return -(tableWidth - viewWidth) * tableScale;
+}
+
+function applyPan () {
+  table.x = tableBaseX + panX;
+  const min = minPan();
+  panHintLeft.classList.toggle('visible', panX < -4);
+  panHintRight.classList.toggle('visible', panX > min + 4);
+}
+
+function setWideWidth (width: number) {
+  wideWidth = width;
+  layoutTable();
+}
+
+// Leva a mesa até que o ponto x (coordenadas da mesa) fique no meio da tela
+function panToward (x: number) {
+  panTarget = Math.min(Math.max(-(x - viewWidth / 2) * tableScale, minPan()), 0);
+}
+
+function onPanStart (event: FederatedPointerEvent) {
+  // Só o fundo da mesa arrasta; cartas e deck têm o próprio clique
+  if (event.target !== app.stage || tableWidth <= viewWidth) return;
+  panning = true;
+  panTarget = null;
+  panVelocity = 0;
+  panStartX = panLastX = event.global.x;
+  panStartPan = panX;
+  panLastTime = performance.now();
+}
+
+function onPanMove (event: FederatedPointerEvent) {
+  const raw = panStartPan + event.global.x - panStartX;
+  const min = minPan();
+  panX = raw > 0 ? raw * PAN_RUBBER : raw < min ? min + (raw - min) * PAN_RUBBER : raw;
+
+  const now = performance.now();
+  const dt = Math.max(now - panLastTime, 1);
+  panVelocity = 0.8 * (event.global.x - panLastX) / dt + 0.2 * panVelocity;
+  panLastX = event.global.x;
+  panLastTime = now;
+  applyPan();
+}
+
+function onPanEnd () {
+  panning = false;
+  // Dedo parado antes de soltar: sem inércia
+  if (performance.now() - panLastTime > 80) panVelocity = 0;
+}
+
+// A cada quadro: inércia, volta elástica nas bordas e pan automático
+function updatePan (dt: number) {
+  if (panning) return;
+  const min = minPan();
+  const before = panX;
+  if (panTarget !== null) {
+    panX += (panTarget - panX) * Math.min(1, 0.12 * dt / 16);
+    if (Math.abs(panTarget - panX) < 0.5) {
+      panX = panTarget;
+      panTarget = null;
+    }
+  } else {
+    if (panVelocity !== 0) {
+      panX += panVelocity * dt;
+      panVelocity *= Math.pow(PAN_FRICTION, dt / 16);
+      if (panX > 0 || panX < min) panVelocity *= 0.5; // passou da borda: freia forte
+      if (Math.abs(panVelocity) < 0.01) panVelocity = 0;
+    }
+    const edge = panX > 0 ? 0 : panX < min ? min : null;
+    if (edge !== null) {
+      panX += (edge - panX) * Math.min(1, 0.2 * dt / 16);
+      if (Math.abs(edge - panX) < 0.5) panX = edge;
+    }
+  }
+  if (panX !== before) applyPan();
+}
+
 window.addEventListener('resize', layoutTable);
 layoutTable();
 
 // O stage recebe os eventos de movimento para o drag não "soltar" quando o ponteiro sai da carta
 app.stage.interactive = true;
 app.stage.hitArea = app.screen;
+app.stage.on('pointerdown', onPanStart);
 app.stage.on('pointermove', onDragMove);
 app.stage.on('pointerup', onDragEnd);
 app.stage.on('pointerupoutside', onDragEnd);
@@ -236,7 +345,7 @@ function takeFromDeck (filter: (card: Card) => boolean = () => true) {
 // Área livre para as cartas. Com a mesa em pé (celular) o deck ocupa o topo,
 // então as tiragens ficam centralizadas no espaço abaixo dele
 function playArea () {
-  const portrait = tableHeight > tableWidth * 1.1;
+  const portrait = tableHeight > viewWidth * 1.1;
   const top = portrait ? deckPosition.y + cardHeight + 44 : 0;
   return { top, height: tableHeight - top };
 }
@@ -248,7 +357,9 @@ function pickLandingSpot () {
   const area = playArea();
   const minY = Math.max(TABLE_PADDING + 8, area.top);
   const maxY = tableHeight - TABLE_PADDING - cardHeight - NAME_HEIGHT;
-  const x = (tableWidth - cardWidth) / 2 + (Math.random() - 0.5) * tableWidth * 0.35;
+  // Centro da parte visível (a mesa pode estar estendida e arrastada)
+  const visibleCenter = -panX / tableScale + viewWidth / 2;
+  const x = visibleCenter - cardWidth / 2 + (Math.random() - 0.5) * viewWidth * 0.35;
   const y = area.top + (area.height - cardHeight - NAME_HEIGHT) / 2 + (Math.random() - 0.5) * area.height * 0.25;
   return {
     x: Math.min(Math.max(x, minX), maxX),
@@ -308,15 +419,21 @@ async function dealCard (data: Card, to: { x: number, y: number }, position: num
   card.on('pointerdown', (e: FederatedPointerEvent) => onDragStart(e, tableCard));
   if (badge) {
     let shown: Container | null = null;
-    card.on('pointerover', () => {
+    const hide = () => {
+      shown?.destroy({ children: true });
+      shown = null;
+    };
+    card.on('pointerover', (e: FederatedPointerEvent) => {
       if (shown || tableCard.moving) return;
       shown = createPositionBadge(badge.number, badge.name);
       card.addChild(shown);
+      // No toque não há "pointerout" confiável: o selo some sozinho
+      if (e.pointerType !== 'mouse') {
+        const current = shown;
+        setTimeout(() => { if (shown === current) hide(); }, 1500);
+      }
     });
-    card.on('pointerout', () => {
-      shown?.destroy({ children: true });
-      shown = null;
-    });
+    card.on('pointerout', hide);
   }
   tableCards.push(tableCard);
   refreshControls();
@@ -441,7 +558,15 @@ async function returnAllToDeck () {
   clearSlotLabels();
   endReading();
   readingSize = null;
-  if (tableCards.length === 0) return;
+  if (tableCards.length === 0) {
+    setWideWidth(0);
+    return;
+  }
+  // Mesa estendida: volta para o início (onde está o deck) antes de recolher
+  if (panX < 0) {
+    panTarget = 0;
+    await wait(app.ticker, 450);
+  }
 
   if (deck) deck.visible = true;
   const returning = [...tableCards].reverse(); // a de cima volta primeiro
@@ -458,6 +583,7 @@ async function returnAllToDeck () {
   }));
 
   randomDeckCardsNumbersArray = shuffle(randomDeckCardsNumbersArray);
+  setWideWidth(0);
 }
 
 // ---------- Tiragens automáticas ----------
@@ -527,16 +653,21 @@ const spreads: Record<string, () => Slot[]> = {
   },
   // Sete colunas à direita do deck; a linha de baixo fica abaixo do nome da carta de cima e da pergunta
   hermeticLaws: () => {
-    const left = deckPosition.x + cardWidth + 24;
+    // Em pé o deck fica no topo e as colunas começam na borda; senão, à direita do deck
+    const area = playArea();
+    const left = area.top > 0 ? TABLE_PADDING : deckPosition.x + cardWidth + 24;
+    // Se não couber na tela, a mesa se estende para o lado
+    const neededWidth = left + cardWidth * 7 + 24 * 6 + TABLE_PADDING;
+    setWideWidth(neededWidth > viewWidth ? neededWidth : 0);
     const width = tableWidth - TABLE_PADDING - left;
     const gap = Math.min(28, (width - cardWidth * 7) / 6);
     const startX = left + (width - (cardWidth * 7 + gap * 6)) / 2;
     const minHeight = QUESTION_HEIGHT * 2 + (cardHeight + NAME_HEIGHT) * 2;
     // Se a mesa for alta, afasta um pouco as linhas para nomes de duas linhas respirarem
-    const extra = Math.min(Math.max(tableHeight - TABLE_PADDING * 2 - minHeight, 0), 24);
+    const extra = Math.min(Math.max(area.height - TABLE_PADDING * 2 - minHeight, 0), 24);
     const rowStep = cardHeight + NAME_HEIGHT + QUESTION_HEIGHT + extra;
     const totalHeight = minHeight + extra;
-    const top = Math.max((tableHeight - totalHeight) / 2, TABLE_PADDING) + QUESTION_HEIGHT;
+    const top = Math.max(area.top + (area.height - totalHeight) / 2, area.top, TABLE_PADDING) + QUESTION_HEIGHT;
     const rowY = { top, middle: top + rowStep / 2, bottom: top + rowStep };
     return HERMETIC_POSITIONS.map((position, i) => ({
       x: startX + position.column * (cardWidth + gap),
@@ -583,6 +714,8 @@ async function runSpread (name: string) {
     const data = takeFromDeck(slot.filter);
     if (!data) return;
     await wait(app.ticker, i * DEAL_STAGGER);
+    // Mesa estendida: acompanha a carta que está sendo colocada
+    if (tableWidth > viewWidth) panToward(slot.x + cardWidth / 2);
     showSlotLabel(slot);
     await dealCard(data, slot, i, slot.label, slot.badge);
   }));
@@ -634,6 +767,7 @@ function onDragStart(event: FederatedPointerEvent, tableCard: TableCard) {
 }
 
 function onDragEnd() {
+  if (panning) onPanEnd();
   const tableCard = dragTarget;
   dragTarget = null;
   if (!tableCard) return;
@@ -651,6 +785,7 @@ function onDragEnd() {
 }
 
 function onDragMove(event: FederatedPointerEvent) {
+  if (panning) onPanMove(event);
   if (!dragTarget) return;
 
   // Só começa a arrastar depois de andar um pouco, para o clique não empurrar a carta
@@ -671,6 +806,7 @@ let elapsed = 0;
 
 function update(delta: number) {
   elapsed += app.ticker.deltaMS;
+  updatePan(app.ticker.deltaMS);
 
   // A aura do deck "respira" enquanto dá para comprar, e some enquanto está travado
   if (deckAura) {
