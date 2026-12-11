@@ -1,0 +1,12 @@
+{
+  "name": "cardplay-telemetria",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "stats": "node --env-file-if-exists=../.env stats.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}
